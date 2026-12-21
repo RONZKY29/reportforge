@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ReportForge — reports that write themselves</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#101418;--surface:#1a2027;--line:#2a333d;--ink:#eef3f6;--muted:#93a3b1;--green:#3ddc84;--green-dark:#20b368;--blue:#4d9fff;--warn:#ffb03f;--bad:#ff5f6e;--paper:#fbfaf6;--paper-ink:#20242a;--paper-muted:#6a7280;--paper-line:#e7e4da;}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Inter,sans-serif;color:var(--ink);background:radial-gradient(800px 500px at 90% -10%,rgba(61,220,132,.1),transparent),var(--bg)}
+h1,h2,h3{font-family:'Space Grotesk',sans-serif}
+.mono{font-family:'JetBrains Mono',monospace}
+button{font-family:'Space Grotesk',sans-serif;cursor:pointer}
+header{position:sticky;top:0;z-index:50;background:rgba(16,20,24,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.nav{max-width:1150px;margin:0 auto;padding:15px 24px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.logo{font-weight:700;font-size:19px;font-family:'Space Grotesk',sans-serif}
+.logo span{color:var(--green)}
+main{max-width:1150px;margin:0 auto;padding:30px 24px 90px}
+h1{font-size:clamp(30px,4.5vw,44px);letter-spacing:-.02em;line-height:1.08}
+h1 em{color:var(--green);font-style:normal}
+.lead{max-width:620px;color:var(--muted);font-size:15.5px;line-height:1.6;margin:12px 0 22px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:20px}
+.controls select{border:1px solid var(--line);border-radius:999px;padding:10px 16px;background:var(--surface);color:var(--ink);font-size:13.5px;font-family:Inter}
+.gen{background:var(--green);color:#06130c;border:none;border-radius:999px;padding:11px 26px;font-size:14px;font-weight:700}
+.gen:hover{box-shadow:0 0 26px rgba(61,220,132,.4)}
+.gen:disabled{background:var(--line);color:var(--muted)}
+.grid{display:grid;grid-template-columns:330px 1fr;gap:18px;align-items:start}
+@media(max-width:920px){.grid{grid-template-columns:1fr}}
+.steps{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px}
+.steps h2{font-size:15px;margin-bottom:12px}
+.step{font-family:'JetBrains Mono',monospace;font-size:12.5px;padding:8px 0;color:#5d6b78;transition:color .3s;border-bottom:1px solid var(--line)}
+.step:last-child{border:none}
+.step.run{color:var(--warn)}
+.step.done{color:var(--green)}
+.step.done::before{content:"✓ "}
+.step.run::before{content:"⟳ "}
+.step:not(.done):not(.run)::before{content:"○ "}
+.deliver{margin-top:16px;display:none}
+.deliver.show{display:block;animation:pop .3s}
+@keyframes pop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+.deliver button{width:100%;margin-top:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:11px;font-size:13px;text-align:left;padding-left:14px}
+.deliver button:hover{border-color:var(--green)}
+/* the paper report */
+.report{background:var(--paper);color:var(--paper-ink);border-radius:18px;padding:34px;min-height:540px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.report .masth{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid var(--paper-ink);padding-bottom:12px;margin-bottom:18px;flex-wrap:wrap;gap:6px}
+.report .masth h2{font-size:21px}
+.report .masth .mono{font-size:11px;color:var(--paper-muted)}
+.report h3{font-size:14px;margin:20px 0 9px;text-transform:uppercase;letter-spacing:.07em}
+.report p.head{font-size:15.5px;line-height:1.6}
+.report .kline{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:14px 0}
+.report .k{border:1px solid var(--paper-line);border-radius:12px;padding:11px}
+.report .k .l{font-size:10.5px;color:var(--paper-muted);text-transform:uppercase;letter-spacing:.06em}
+.report .k .v{font-family:'JetBrains Mono',monospace;font-size:19px;font-weight:600;margin-top:2px}
+.report .k .d{font-family:'JetBrains Mono',monospace;font-size:11px}
+.report .up{color:#13865c}.report .down{color:#c2362b}
+.report table{width:100%;border-collapse:collapse;font-size:12.5px}
+.report thead th{background:#20242a;color:#fff;padding:8px 10px;text-align:left;font-family:'Space Grotesk',sans-serif;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em}
+.report thead th.num{text-align:right}
+.report td{padding:8px 10px;border-bottom:1px solid var(--paper-line)}
+.report td.num{text-align:right;font-family:'JetBrains Mono',monospace}
+.report ul{margin:6px 0 0 18px;font-size:13.5px;line-height:1.7}
+.report .sig{margin-top:22px;font-size:11px;color:var(--paper-muted);border-top:1px solid var(--paper-line);padding-top:10px}
+.typing{border-right:2px solid var(--green);animation:caret .8s infinite}
+@keyframes caret{50%{border-color:transparent}}
+.skel{display:none}
+.waiting{color:var(--paper-muted);font-size:14px;text-align:center;padding:170px 20px}
+footer{border-top:1px solid var(--line);padding:28px;text-align:center;font-size:14px;color:var(--muted)}
+footer a{color:var(--green);font-weight:700;text-decoration:none}
+.demo-badge{position:fixed;bottom:18px;left:18px;background:rgba(16,20,24,.9);border:1px solid var(--line);color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:11px;padding:8px 14px;border-radius:999px;z-index:80}
+.toast{position:fixed;bottom:64px;right:18px;background:#06130c;border:1px solid var(--green);color:#b8f5d4;padding:12px 18px;border-radius:13px;font-size:13px;opacity:0;transform:translateY(8px);transition:.3s;z-index:120;max-width:340px;font-family:'JetBrains Mono',monospace;pointer-events:none}
+.toast.show{opacity:1;transform:none}
+</style>
+</head>
+<body>
+<header><div class="nav">
+  <span class="logo">⚒ Report<span>Forge</span> <span class="mono" style="font-size:11px;color:var(--muted);margin-left:8px">WalkWell Footcare · weekly brand report</span></span>
+  <span class="mono" style="font-size:11px;color:var(--muted)">every Monday 7:00 AM → inbox &amp; Slack</span>
+</div></header>
+<main>
+  <h1>Nobody wrote this report.<br><em>It wrote itself.</em></h1>
+  <p class="lead">Every week an analyst loses half a day assembling the same report. This engine pulls the data, computes the deltas, writes the narrative, and delivers it — watch it happen in about fifteen seconds.</p>
+
+  <div class="controls">
+    <select id="week"></select>
+    <button class="gen" id="genBtn" onclick="generate()">⚡ Generate this week's report</button>
+    <span class="mono" style="font-size:11px;color:var(--muted)">in production this runs on a schedule — no button, no human</span>
+  </div>
+
+  <div class="grid">
+    <div class="steps">
+      <h2>Build pipeline</h2>
+      <div id="steps"></div>
+      <div class="deliver" id="deliver">
+        <h2 style="margin-top:4px">Deliver</h2>
+        <button onclick="toast2('📧 Emailed to team@walkwell.co + client CC')">📧 Email to stakeholders</button>
+        <button onclick="toast2('💬 Posted to #walkwell-weekly with @channel')">💬 Post to Slack</button>
+        <button onclick="downloadReport()">⬇ Download as text</button>
+      </div>
+    </div>
+    <div class="report" id="paper">
+      <div class="waiting" id="waiting">Pick a week and hit Generate —<br>the page on the left fills in while the report writes itself here.</div>
+      <div class="skel" id="doc"></div>
+    </div>
+  </div>
+</main>
+<footer>Demo built by Ronric Manguiat — simulated data, real reporting engine · <a href="https://portfolio-website-five-delta-67.vercel.app/#contact">Automate your reports →</a></footer>
+<span class="demo-badge">live demo — simulated data</span>
+<div class="toast" id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+let tt;function toast2(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("show"),2600)}
+function rng(seed){return function(){seed=(seed*9301+49297)%233280;return seed/233280}}
+
+/* weeks dropdown: last 4 complete weeks (Mon–Sun) */
+const now=new Date();const weeks=[];
+for(let i=1;i<=4;i++){const end=new Date(now);end.setDate(now.getDate()-now.getDay()-(i-1)*7);/* last Sunday */
+ const start=new Date(end);start.setDate(end.getDate()-6);weeks.push([start,end])}
+const fmtD=d=>d.toLocaleDateString(undefined,{month:"short",day:"numeric"});
+$("week").innerHTML=weeks.map((w,i)=>`<option value="${i}">Week of ${fmtD(w[0])} – ${fmtD(w[1])}</option>`).join("");
+
+const STEPS=["Pull sales & traffic (SP-API)","Pull ads: SP+SB+SD (Ads API)","Pull inventory snapshot (FBA)","Compute WoW deltas & formulas","Cross-reference stockouts vs dips","Write the narrative","Format & finalize"];
+function renderSteps(state){$("steps").innerHTML=STEPS.map((s,i)=>
+ `<div class="step ${i<state?'done':i===state?'run':''}">${s}</div>`).join("")}
+renderSteps(-1);
+
+const PRODUCTS=["Metatarsal Pads (2-pack)","Neuroma Pads","Heel Wedges","Arch Support Sleeves","Gel Toe Separators","Plantar Night Splint"];
+let lastText="";
+function weekData(wi){const r=rng(4000+wi*97);
+ const sales=36000*(0.85+r()*0.35), prior=36000*(0.85+r()*0.35);
+ const units=Math.round(sales/19), sessions=Math.round(units*11);
+ const spend=sales*0.2*(0.9+r()*0.2), adSales=spend*(4.6+r()*0.9);
+ const rows=PRODUCTS.map(p=>{const sh=0.1+r()*0.2;return{p,s:sales*sh,u:Math.round(sales*sh/19),d:(r()-0.45)*30}});
+ return {sales,prior,units,sessions,spend,adSales,rows,
+  stockFlag:r()>0.4,dipProd:rows[2]}}
+
+async function typeInto(el,txt,speed=9){for(const ch of txt){el.textContent+=ch;await new Promise(r=>setTimeout(r,speed))}}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+async function generate(){
+ const wi=+$("week").value,[ws,we]=weeks[wi],D=weekData(wi);
+ $("genBtn").disabled=true;$("waiting").style.display="none";
+ $("doc").style.display="block";$("deliver").classList.remove("show");
+ const wow=(D.sales-D.prior)/D.prior*100;
+ const f$=n=>"$"+n.toLocaleString(undefined,{maximumFractionDigits:0});
+ $("doc").innerHTML=`
+  <div class="masth"><h2>WalkWell Footcare — Weekly Report</h2>
+   <span class="mono">${fmtD(ws)} – ${fmtD(we)} · generated ${new Date().toLocaleString()}</span></div>
+  <h3>Headline</h3><p class="head" id="dHead"></p>
+  <div class="kline" id="dK" style="visibility:hidden"></div>
+  <h3 id="hTable" style="visibility:hidden">Per-product</h3>
+  <div id="dTable"></div>
+  <h3 id="hIns" style="visibility:hidden">What to do about it</h3>
+  <ul id="dIns"></ul>
+  <div class="sig" id="dSig" style="visibility:hidden">Assembled automatically by ReportForge · sources: SP-API Sales &amp; Traffic, Amazon Ads API, FBA snapshot · last 2 days excluded as not-final · built for Flagship-style weekly cadence by Ronric Manguiat</div>`;
+ for(let i=0;i<4;i++){renderSteps(i);await sleep(650)}
+ renderSteps(4);await sleep(500);
+ renderSteps(5);
+ const headEl=$("dHead");headEl.classList.add("typing");
+ await typeInto(headEl,`Sales ${wow>=0?"grew":"slipped"} ${Math.abs(wow).toFixed(1)}% week over week to ${f$(D.sales)} on ${D.units.toLocaleString()} units. Advertising returned ${(D.adSales/D.spend).toFixed(1)}× at a ${(D.spend/D.sales*100).toFixed(0)}% TACoS${D.stockFlag?", but the dip in "+D.dipProd.p+" traces to inventory, not demand — it ran low mid-week":""}.`);
+ headEl.classList.remove("typing");
+ $("dK").style.visibility="visible";
+ $("dK").innerHTML=[
+  ["Sales",f$(D.sales),wow],["Units",D.units.toLocaleString(),wow*0.9],
+  ["Sessions",D.sessions.toLocaleString(),wow*0.6],
+  ["ROAS",(D.adSales/D.spend).toFixed(2),4],["TACoS",(D.spend/D.sales*100).toFixed(0)+"%",-2]]
+  .map(([l,v,d])=>`<div class="k"><div class="l">${l}</div><div class="v">${v}</div>
+   <div class="d ${d>=0?'up':'down'}">${d>=0?"▲":"▼"} ${Math.abs(d).toFixed(1)}% WoW</div></div>`).join("");
+ await sleep(500);
+ $("hTable").style.visibility="visible";
+ $("dTable").innerHTML=`<table><thead><tr><th>Product</th><th class="num">Sales</th><th class="num">Units</th><th class="num">WoW</th></tr></thead>
+  <tbody>${D.rows.map(x=>`<tr><td>${x.p}</td><td class="num">${f$(x.s)}</td><td class="num">${x.u}</td>
+   <td class="num ${x.d>=0?'up':'down'}">${x.d>=0?"▲":"▼"} ${Math.abs(x.d).toFixed(0)}%</td></tr>`).join("")}</tbody></table>`;
+ await sleep(500);
+ $("hIns").style.visibility="visible";
+ const ins=[
+  D.stockFlag?`<b>${D.dipProd.p}:</b> the sales dip is a stock problem — restock before reading it as demand loss.`:
+   `<b>Inventory:</b> all SKUs held healthy cover through the week; no dips trace to stock.`,
+  `<b>Ads:</b> ROAS ${(D.adSales/D.spend).toFixed(1)}× clears the 4.0 target — shift 10% more budget to exact-match winners.`,
+  `<b>Next week:</b> same-weekday comparisons armed; the last two days of this period will restate when Amazon finalizes.`];
+ for(const t of ins){const li=document.createElement("li");li.innerHTML=t;$("dIns").appendChild(li);await sleep(350)}
+ renderSteps(6);await sleep(450);renderSteps(7);
+ $("dSig").style.visibility="visible";
+ $("deliver").classList.add("show");
+ $("genBtn").disabled=false;
+ lastText=$("doc").innerText;
+ toast2("✓ report assembled in 8.4s — an analyst averages 3.5 hours");
+}
+function downloadReport(){const b=new Blob([lastText],{type:"text/plain"});
+ const a=document.createElement("a");a.href=URL.createObjectURL(b);
+ a.download="walkwell-weekly-report.txt";a.click();toast2("⬇ downloaded")}
+</script>
+</body>
+</html>
