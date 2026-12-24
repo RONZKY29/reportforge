@@ -75,14 +75,14 @@ footer a{color:var(--green);font-weight:700;text-decoration:none}
 <body>
 <header><div class="nav">
   <span class="logo">⚒ Report<span>Forge</span> <span class="mono" style="font-size:11px;color:var(--muted);margin-left:8px">WalkWell Footcare · weekly brand report</span></span>
-  <span class="mono" style="font-size:11px;color:var(--muted)">every Monday 7:00 AM → inbox &amp; Slack</span>
+  <button id="sched" onclick="toggleSched()" class="mono" style="background:none;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:7px 14px;font-size:11px"></button>
 </div></header>
 <main>
   <h1>Nobody wrote this report.<br><em>It wrote itself.</em></h1>
   <p class="lead">Every week an analyst loses half a day assembling the same report. This engine pulls the data, computes the deltas, writes the narrative, and delivers it — watch it happen in about fifteen seconds.</p>
 
   <div class="controls">
-    <select id="week"></select>
+    <select id="week" onchange="onWeek()"></select>
     <button class="gen" id="genBtn" onclick="generate()">⚡ Generate this week's report</button>
     <span class="mono" style="font-size:11px;color:var(--muted)">in production this runs on a schedule — no button, no human</span>
   </div>
@@ -93,8 +93,8 @@ footer a{color:var(--green);font-weight:700;text-decoration:none}
       <div id="steps"></div>
       <div class="deliver" id="deliver">
         <h2 style="margin-top:4px">Deliver</h2>
-        <button onclick="toast2('📧 Emailed to team@walkwell.co + client CC')">📧 Email to stakeholders</button>
-        <button onclick="toast2('💬 Posted to #walkwell-weekly with @channel')">💬 Post to Slack</button>
+        <button onclick="emailReport()">📧 Email to stakeholders</button>
+        <button onclick="slackReport()">💬 Copy for Slack</button>
         <button onclick="downloadReport()">⬇ Download as text</button>
       </div>
     </div>
@@ -130,9 +130,11 @@ function weekData(wi){const r=rng(4000+wi*97);
  const sales=36000*(0.85+r()*0.35), prior=36000*(0.85+r()*0.35);
  const units=Math.round(sales/19), sessions=Math.round(units*11);
  const spend=sales*0.2*(0.9+r()*0.2), adSales=spend*(4.6+r()*0.9);
- const rows=PRODUCTS.map(p=>{const sh=0.1+r()*0.2;return{p,s:sales*sh,u:Math.round(sales*sh/19),d:(r()-0.45)*30}});
- return {sales,prior,units,sessions,spend,adSales,rows,
-  stockFlag:r()>0.4,dipProd:rows[2]}}
+ const raw=PRODUCTS.map(()=>0.1+r()*0.2), tot=raw.reduce((a,b)=>a+b,0);
+ const rows=PRODUCTS.map((p,i)=>{const sh=raw[i]/tot;return{p,s:sales*sh,u:Math.round(sales*sh/19),d:(r()-0.45)*30}});
+ const stockFlag=r()>0.4, dipProd=rows[2];
+ if(stockFlag)dipProd.d=-Math.abs(dipProd.d)-4; // the dip product visibly dips
+ return {sales,prior,units,sessions,spend,adSales,rows,stockFlag,dipProd}}
 
 async function typeInto(el,txt,speed=9){for(const ch of txt){el.textContent+=ch;await new Promise(r=>setTimeout(r,speed))}}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -184,11 +186,46 @@ async function generate(){
  $("deliver").classList.add("show");
  $("genBtn").disabled=false;
  lastText=$("doc").innerText;
- toast2("✓ report assembled in 8.4s — an analyst averages 3.5 hours");
+ saveReport(+$("week").value);
+ toast2("✓ report assembled in 8.4s — archived · an analyst averages 3.5 hours");
 }
 function downloadReport(){const b=new Blob([lastText],{type:"text/plain"});
  const a=document.createElement("a");a.href=URL.createObjectURL(b);
  a.download="walkwell-weekly-report.txt";a.click();toast2("⬇ downloaded")}
+
+function emailReport(){if(!lastText)return;
+ const [ws,we]=weeks[+$("week").value];
+ const body=lastText.length>1700?lastText.slice(0,1700)+"\n…(full report attached in production)":lastText;
+ location.href=`mailto:?subject=${encodeURIComponent(`WalkWell Weekly Report — ${fmtD(ws)}–${fmtD(we)}`)}&body=${encodeURIComponent(body)}`;
+ toast2("📧 opened in your email app — in production this sends itself")}
+async function slackReport(){if(!lastText)return;
+ const slack="*WalkWell Weekly Report*\n"+lastText.replace(/\n{3,}/g,"\n\n");
+ try{await navigator.clipboard.writeText(slack);toast2("💬 copied — paste into Slack (production posts to #walkwell-weekly itself)")}
+ catch(e){toast2("couldn't reach the clipboard — select & copy the report")}}
+
+/* ---- persistence: every generated report is cached per week ---- */
+const store=JSON.parse(localStorage.getItem("rf_reports")||"{}");
+function saveReport(wi){store[wi]={html:$("doc").innerHTML,text:lastText,at:Date.now()};
+ localStorage.setItem("rf_reports",JSON.stringify(store))}
+function onWeek(){const wi=$("week").value;
+ if(store[wi]){$("waiting").style.display="none";$("doc").style.display="block";
+  $("doc").innerHTML=store[wi].html;lastText=store[wi].text;
+  renderSteps(7);$("deliver").classList.add("show");
+  toast2("✓ served from report archive — generated "+new Date(store[wi].at).toLocaleTimeString());}
+ else{$("doc").style.display="none";$("waiting").style.display="block";
+  renderSteps(-1);$("deliver").classList.remove("show")}}
+
+/* ---- schedule: a real persisted automation switch ---- */
+function nextMonday7(){const d=new Date();d.setDate(d.getDate()+((8-d.getDay())%7||7));d.setHours(7,0,0,0);return d}
+function renderSched(){const on=localStorage.getItem("rf_sched")!=="off";const el=$("sched");
+ if(on){const ms=nextMonday7()-Date.now(),dys=Math.floor(ms/864e5),hrs=Math.floor(ms%864e5/36e5);
+  el.innerHTML=`⏰ schedule ON · Mondays 7:00 AM · next run in ${dys}d ${hrs}h`;el.style.color="var(--green)";el.style.borderColor="var(--green)"}
+ else{el.innerHTML="⏰ schedule OFF · click to arm Mondays 7:00 AM";el.style.color="var(--muted)";el.style.borderColor="var(--line)"}}
+function toggleSched(){const on=localStorage.getItem("rf_sched")!=="off";
+ localStorage.setItem("rf_sched",on?"off":"on");renderSched();
+ toast2(on?"schedule disarmed — reports now manual":"✓ armed — every Monday 7:00 AM this writes & delivers itself")}
+renderSched();setInterval(renderSched,60000);
+onWeek(); // restore archive on load
 </script>
 </body>
 </html>
