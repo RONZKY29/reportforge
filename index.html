@@ -188,7 +188,30 @@ async function generate(){
  lastText=$("doc").innerText;
  saveReport(+$("week").value);
  toast2("✓ report assembled in 8.4s — archived · an analyst averages 3.5 hours");
+ /* central hub: a real model rewrites the narrative from these exact numbers */
+ tryLiveNarrative(D,ws,we);
 }
+const HUB="https://portfolio-website-five-delta-67.vercel.app";
+async function tryLiveNarrative(D,ws,we){
+ try{
+  const wow=(D.sales-D.prior)/D.prior*100;
+  const res=await fetch(HUB+"/api/reportforge",{method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({week:`${fmtD(ws)} – ${fmtD(we)}`,stats:{
+    sales:Math.round(D.sales),units:D.units,sessions:D.sessions,
+    spend:Math.round(D.spend),adSales:Math.round(D.adSales),wow:+wow.toFixed(1),
+    top:D.rows.slice().sort((a,b)=>b.s-a.s)[0].p,
+    stockFlag:D.stockFlag?D.dipProd.p+" ran low mid-week":"none"}})});
+  const data=await res.json();
+  if(res.status===503||data.mode==="local")return; // no key on the hub yet — local narrative stands
+  if(!res.ok){toast2("hub narrative unavailable: "+(data.error||res.status));return}
+  const div=document.createElement("div");
+  div.innerHTML=`<h3>AI narrative <span style="text-transform:none;letter-spacing:0">· written live by the model on the hub from these exact numbers</span></h3>
+   <p class="head" style="white-space:pre-wrap">${data.narrative.replace(/&/g,"&amp;").replace(/</g,"&lt;")}</p>`;
+  $("doc").insertBefore(div,$("dSig"));
+  lastText=$("doc").innerText;saveReport(+$("week").value);
+  toast2("🤖 live model narrative added + archived on the hub ("+data.id+")");
+ }catch(e){/* hub unreachable — local report already complete */}}
+
 function downloadReport(){const b=new Blob([lastText],{type:"text/plain"});
  const a=document.createElement("a");a.href=URL.createObjectURL(b);
  a.download="walkwell-weekly-report.txt";a.click();toast2("⬇ downloaded")}
